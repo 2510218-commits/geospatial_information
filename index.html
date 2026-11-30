@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>한국지리 행정구역 백지도 마스터</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://unpkg.com/topojson-client@3"></script>
+</head>
+<body>
+  <!-- 시작 시 권역 선택 화면 -->
+  <div id="mode-select-screen" class="mode-screen">
+    <div class="mode-card">
+      <h1>🗺️ 한국지리 백지도 암기</h1>
+      <p class="mode-desc">학습할 권역을 선택하세요.</p>
+      
+      <div class="mode-grid">
+        <button class="mode-btn all-mode" data-zone="ALL">
+          <span class="mode-title"> 전체 </span>
+        </button>
+        <button class="mode-btn" data-zone="수도권">
+          <span class="mode-title">1. 수도권 </span>
+        </button>
+        <button class="mode-btn" data-zone="강원권">
+          <span class="mode-title">2. 강원권 </span>
+        </button>
+        <button class="mode-btn" data-zone="충청권">
+          <span class="mode-title">3. 충청권 </span>
+        </button>
+        <button class="mode-btn" data-zone="호남권">
+          <span class="mode-title">4. 호남권 </span>
+        </button>
+        <button class="mode-btn" data-zone="영남권">
+          <span class="mode-title">5. 영남권 </span>
+        </button>
+        <button class="mode-btn" data-zone="제주권">
+          <span class="mode-title">6. 제주권 </span>
+        </button>
+      </div>
+
+      <!-- 외부 지리 암기 사이트 바로가기 -->
+      <div class="external-link-box">
+        <a href="https://myar.tistory.com/36" target="_blank" rel="noopener noreferrer" class="study-link-btn">
+          📚 행정구역 위치 암기 ↗
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 메인 게임 화면 -->
+  <div id="app-container" class="app-container hidden">
+    <header>
+      <div class="header-left">
+        <h1>🗺️ 한국지리 백지도</h1>
+        <button id="change-zone-btn" class="change-zone-btn">권역 다시 선택 (<span id="current-zone-label">전체</span>)</button>
+      </div>
+      <div class="header-right">
+        <a href="https://myar.tistory.com/36" target="_blank" rel="noopener noreferrer" class="header-study-btn">
+          📚 위치 암기
+        </a>
+        <button id="reset-zoom-btn" class="reset-zoom-btn" title="지도 배율 초기화">🔍 지도 원위치</button>
+        <div class="progress">
+          문제 <span id="current-num">1</span> / <span id="total-num">0</span>
+          (원큐: <span id="score-num">0</span>)
+        </div>
+      </div>
+    </header>
+
+    <main class="game-area">
+      <!-- 왼쪽: 대한민국 시·군·구 폴리곤 백지도 -->
+      <div class="map-box">
+        <div id="loading-msg">대한민국 행정구역 지도를 불러오는 중...</div>
+        <svg id="korea-map"></svg>
+        <div class="map-guide" id="map-guide-text">지도를 클릭하여 문제를 풀어보세요</div>
+      </div>
+
+      <!-- 오른쪽: 문제 풀이 패널 -->
+      <div class="quiz-panel">
+        <div class="target-card">
+          <div class="card-top">
+            <span class="badge">제시 지역</span>
+            <span class="zone-hint" id="target-zone-badge">진행 단계</span>
+          </div>
+          <h2 id="target-region">로딩 중...</h2>
+        </div>
+
+        <!-- [특정 권역 모드 전용] 1단계: 도 / 광역시 맞추기 -->
+        <div id="step-1" class="step-box">
+          <h3>1단계: 어느 도(광역자치단체)에 속할까요?</h3>
+          <p class="hint">예: 경기도, 강원도, 충남, 경북, 인천, 대전, 울산 등</p>
+          <div class="input-group">
+            <input type="text" id="province-input" placeholder="도 또는 광역시 이름 입력" autocomplete="off" />
+            <button id="check-province-btn">확인</button>
+          </div>
+        </div>
+
+        <!-- [공통] 지도에서 시/군 폴리곤 클릭 -->
+        <div id="step-2" class="step-box hidden">
+          <h3><span id="step2-prefix">2단계:</span> 지도에서 <span class="highlight" id="step2-region-name"></span> 구역을 클릭하세요!</h3>
+          <p class="hint">지도를 확대/이동해서 정확한 경계선을 누르세요.</p>
+        </div>
+
+        <!-- [공통] 지역 특성 맞추기 -->
+        <div id="step-3" class="step-box hidden">
+          <h3><span id="step3-prefix">3단계:</span> 이 지역의 대표적 특성은 무엇인가요?</h3>
+          
+          <!-- 1차 시도: 주관식 입력 -->
+          <div id="trait-text-mode">
+            <p class="hint">학습지에 정리된 핵심 키워드를 입력하세요.</p>
+            <div class="input-group">
+              <input type="text" id="trait-input" placeholder="특성 키워드 입력" autocomplete="off" />
+              <button id="check-trait-btn">제출</button>
+            </div>
+          </div>
+
+          <!-- 2차 시도: 틀렸을 때 4지선다 보기 제공 -->
+          <div id="trait-choice-mode" class="hidden">
+            <p class="warning-text">틀렸습니다! 아래 보기 중 학습지 내용과 일치하는 것을 고르세요.</p>
+            <div id="choices-container" class="choices-grid"></div>
+          </div>
+        </div>
+
+        <!-- 피드백 및 정답 공개 영역 -->
+        <div id="feedback-box" class="feedback hidden"></div>
+
+        <!-- 다음 문제 버튼 -->
+        <button id="next-btn" class="next-btn hidden">다음 지역으로 넘어가기 ➔</button>
+      </div>
+    </main>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
